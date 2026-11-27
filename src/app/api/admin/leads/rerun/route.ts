@@ -16,7 +16,7 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const body = (await request.json()) as { id?: string };
+    const body = (await request.json()) as { id?: string; email?: string };
     const id = body.id?.trim();
     if (!id) {
       return NextResponse.json({ success: false, error: "Lead id is required." }, { status: 400 });
@@ -52,6 +52,8 @@ export async function POST(request: NextRequest) {
         brandName: report.brandName || brandName,
         lastReport: snapshot,
         lastVisibility: report.visibility,
+        lastAudit: report,
+        email: body.email,
       });
     } else {
       await logLead(
@@ -60,6 +62,7 @@ export async function POST(request: NextRequest) {
         website,
         snapshot,
         eventCode,
+        report,
       );
       await saveVisibilityReport({
         lead: { name: lead.name, company: lead.company, email: lead.email },

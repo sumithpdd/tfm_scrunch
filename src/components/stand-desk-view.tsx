@@ -10,6 +10,7 @@ import { emailLooksValid } from "@/lib/email";
 import { SITE } from "@/lib/site-config";
 import { parseScrunchDashboardUrl, scrunchDashboardUrl } from "@/lib/scrunch-app";
 import type { StandDeskRole } from "@/lib/stand-desk";
+import { AuditBriefView } from "@/components/audit-brief-view";
 import { GenerationWaitPanel } from "@/components/generation-wait-panel";
 import { MentionRateReportFromSnapshot } from "@/components/mention-rate-report";
 import { VisibilityBriefView } from "@/components/visibility-brief";
@@ -789,7 +790,7 @@ export function StandDeskView() {
     ? { name: selected.name, company: selected.company, email: selected.email }
     : null;
   const shareReport = selected
-    ? {
+    ? selected.lastAudit ?? {
         ...emptyAuditReport(
           visibilityReport?.brandName || selected.lastReport?.brandName || selected.auditedBrand,
           visibilityReport?.website || selected.lastReport?.website || selected.auditedWebsite,
@@ -1930,6 +1931,7 @@ function SelectedReportPanels({
               report={shareReport ?? undefined}
             />
           ) : null}
+          {selected.lastAudit ? <AuditBriefView report={selected.lastAudit} /> : null}
         </div>
       )}
     </div>

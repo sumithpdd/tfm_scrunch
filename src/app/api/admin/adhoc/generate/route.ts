@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ADHOC_EVENT_CODE, adhocEventName, brandGuessFromUrl, compactBatchId } from "@/lib/adhoc";
 import { snapshotFromReport } from "@/lib/audit-types";
+import { emailLooksValid, normalizeEmail } from "@/lib/email";
 import { SITE } from "@/lib/site-config";
 import { isSafePublicUrl } from "@/lib/url-safety";
 import { getStandDeskRole } from "@/server/admin/stand-desk-auth";
@@ -27,11 +28,15 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const body = (await request.json()) as { website?: string; batchId?: string; brandName?: string };
+    const body = (await request.json()) as { website?: string; batchId?: string; brandName?: string; email?: string };
     const website = normalizePublicUrl(body.website ?? "");
     const batchId = String(body.batchId ?? "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40) || compactBatchId();
+    const email = normalizeEmail(body.email || SITE.adhocOwnerEmail);
     if (!website || !isSafePublicUrl(website)) {
       return NextResponse.json({ success: false, error: "Enter a public http(s) website." }, { status: 400 });
+    }
+    if (!emailLooksValid(email)) {
+      return NextResponse.json({ success: false, error: "Enter a valid email." }, { status: 400 });
     }
 
     const brandName = body.brandName?.trim() || brandGuessFromUrl(website);
@@ -45,8 +50,10 @@ export async function POST(request: NextRequest) {
       website,
       brandName: report.brandName || brandName,
       batchId,
+      email,
       lastReport: snapshot,
       lastVisibility: report.visibility,
+      lastAudit: report,
     });
 
     return NextResponse.json(
@@ -54,7 +61,7 @@ export async function POST(request: NextRequest) {
         success: true,
         eventCode: ADHOC_EVENT_CODE,
         eventName: adhocEventName(),
-        ownerEmail: SITE.adhocOwnerEmail,
+        ownerEmail: email,
         lead,
         report,
         snapshot,

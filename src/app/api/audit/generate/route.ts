@@ -210,6 +210,7 @@ export async function POST(request: NextRequest) {
       website,
       snapshotFromReport(report),
       eventCode,
+      report,
     );
     await saveVisibilityReport({
       lead: { name, company, email },

@@ -174,6 +174,7 @@ export type StoredBoothLead = {
   auditCount: number;
   lastReport: MentionRateSnapshot | null;
   lastVisibility: VisibilityBrief | null;
+  lastAudit: AeoAuditReport | null;
   hasScrunchPdf: boolean;
   scrunchPdfFilename: string;
   scrunchPdfUploadedAt: string;

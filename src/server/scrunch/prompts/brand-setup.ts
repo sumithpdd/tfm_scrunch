@@ -29,7 +29,16 @@ export const scrunchSheetSchema = z.object({
   subBrands: z.array(
     z.object({ name: z.string(), websites: z.string(), altNames: z.string() }),
   ),
-  personas: z.array(z.object({ name: z.string(), description: z.string() })),
+  personas: z.array(
+    z.object({
+      name: z.string(),
+      description: z
+        .string()
+        .describe(
+          "Who they are and the buying motion, in the market language. Never name the brand. Not a media-habit label.",
+        ),
+    }),
+  ),
   topics: z.array(
     z.object({
       name: z.string().describe("No commas in names"),
@@ -91,14 +100,14 @@ This works for ANY brand. Inputs are brand name, website, optional notes, and (w
 - Alternative websites = owned domains only. Never Wikipedia, news, app-store listings, or competitor sites.
 - Competitor websites must be real homepages. Alt names comma-separated, no stray commas in topic/persona names.
 - Prompt text: full natural questions in the market language (FAQ/support vocabulary, not marketing slogans). Country on every prompt (Geos). Platforms always exactly: ${SCRUNCH_PLATFORM_TOKENS}
-- Spread prompts across each topic (no clustering). Cut topics before cutting prompts. Density ≥ ~5 prompts per topic.
-- Stage uses Funnel names: Awareness, Consideration, Conversion, Loyalty, Other. Skew early but no empty stage.
-- Tags: true-nonbranded vs brand-adjacent (sub-brand names count as branded for the ratio even if Scrunch's flag would miss them).
-- Include prompts the brand will probably lose — a clean sweep is not credible.
-- Personas: geo_country stays unset (empty). Distinct buying motions only. If two personas would produce the same data slice, they are one persona.
+- Spread prompts across each topic (no clustering — five angles on one sub-question still undersamples). Cut topics before cutting prompts. Density ≥ ~5 prompts per topic.
+- Stage uses Funnel names: Awareness, Consideration, Conversion, Loyalty, Other. Skew early but none of those four stages empty.
+- Tags: true-nonbranded vs brand-adjacent (sub-brand names count as branded for the ratio even if Scrunch's flag would miss them). Test: would a buyer who had never heard of this brand type this?
+- Include prompts the brand will probably lose — a clean sweep is not credible. Each competitor must be a plausible answer on at least one prompt row.
+- Personas: geo_country stays unset (empty). Description is prompt content, not a label — who they are, never the brand name. Distinct buying motions only. If two personas would produce the same data slice, they are one persona.
 - Sub-brands only if product names carry equity in prompts; otherwise empty array.
 - Counts in narrative must match the prompt array (recompute seeds, non-branded %, prompts per topic).
 - Hypotheses: each names a metric, a rough threshold, and what would refute it.
-- Wizard handoff: Website → Brand details (paste description, SET primary country) → Personas → Competitors (domains) → Topics → Review. Then exit prompt-generation wizard via Prompt Templates. CSV import: Prompt Templates → New → Import prompts. Warn that CSV Geos may not persist — country rests on brand primary.
+- Wizard handoff: Website → Brand details (paste description, SET primary country) → Personas → Competitors (domains) → Topics → Review. Then exit prompt-generation wizard via Prompt Templates. CSV import: Prompt Templates → New → Import prompts. Geos on the CSV row do persist; still set primary country correctly at creation because it is hard to change later.
 
-This app implements skill steps 0–4 (recon, scope, sheet, bias). Steps 5–6 are always human in Scrunch. Do not invent MCP writes.`;
+This app implements skill steps 0–4 (recon, scope, sheet, bias). Creating the live brand over Scrunch MCP (skill v1.1 step 5) is not done here — stand-desk connect/sync is the in-app path, and a human still uploads the prompt CSV. Do not invent MCP writes or claim a brand was created.`;

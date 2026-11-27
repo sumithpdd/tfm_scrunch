@@ -4,8 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { adhocEventName, compactBatchId, MAX_ADHOC_URLS, parseAuditUrls } from "@/lib/adhoc";
 import { emptyAuditReport, type AeoAuditReport, type StoredBoothLead } from "@/lib/audit-types";
+import { emailLooksValid } from "@/lib/email";
 import { SITE } from "@/lib/site-config";
 import type { StandDeskRole } from "@/lib/stand-desk";
+import { AuditBriefView } from "@/components/audit-brief-view";
 import { GenerationWaitPanel } from "@/components/generation-wait-panel";
 import { MentionRateReportFromSnapshot } from "@/components/mention-rate-report";
 import { VisibilityBriefView } from "@/components/visibility-brief";
@@ -94,6 +96,9 @@ export function AdhocReportsView() {
   const [sortKey, setSortKey] = useState<SortKey>("generated");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [ownerEmail, setOwnerEmail] = useState<string>(SITE.adhocOwnerEmail);
+  const [selectedEmail, setSelectedEmail] = useState<string>(SITE.adhocOwnerEmail);
+  const [rerunningId, setRerunningId] = useState<string | null>(null);
   const stopRef = useRef(false);
 
   const parsedUrls = useMemo(() => parseAuditUrls(rawUrls), [rawUrls]);
@@ -135,6 +140,12 @@ export function AdhocReportsView() {
     };
   }, [loadLeads]);
 
+  useEffect(() => {
+    const lead = leads.find((row) => row.id === selectedId);
+    if (!lead) return;
+    setSelectedEmail(lead.email || SITE.adhocOwnerEmail);
+  }, [selectedId, leads]);
+
   async function onUnlock(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -172,8 +183,13 @@ export function AdhocReportsView() {
 
   async function onGenerate() {
     const urls = parseAuditUrls(rawUrls);
+    const email = ownerEmail.trim();
     if (!urls.length) {
       setError("Paste one or more public websites, separated by commas or new lines.");
+      return;
+    }
+    if (!emailLooksValid(email)) {
+      setError("Enter a valid email for these reports.");
       return;
     }
     const nextBatch = compactBatchId();
@@ -196,7 +212,7 @@ export function AdhocReportsView() {
         const res = await fetch("/api/admin/adhoc/generate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ website, batchId: nextBatch }),
+          body: JSON.stringify({ website, batchId: nextBatch, email }),
         });
         const data = (await res.json()) as {
           success?: boolean;
@@ -238,6 +254,30 @@ export function AdhocReportsView() {
     }
   }
 
+  async function onRegenerate(lead: StoredBoothLead) {
+    setRerunningId(lead.id);
+    setError(null);
+    setSelectedId(lead.id);
+    try {
+      const email = (lead.id === selectedId ? selectedEmail : lead.email || ownerEmail).trim();
+      if (email && !emailLooksValid(email)) {
+        throw new Error("Enter a valid email for this report.");
+      }
+      const res = await fetch("/api/admin/leads/rerun", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: lead.id, email }),
+      });
+      const data = (await res.json()) as { success?: boolean; error?: string };
+      if (!res.ok || !data.success) throw new Error(data.error ?? "Regenerate failed");
+      await loadLeads();
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setRerunningId(null);
+    }
+  }
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const rows = leads.filter((lead) => {
@@ -275,10 +315,10 @@ export function AdhocReportsView() {
 
   const selected = filtered.find((lead) => lead.id === selectedId) ?? leads.find((lead) => lead.id === selectedId) ?? null;
   const shareLead = selected
-    ? { name: selected.name, company: selected.company, email: selected.email }
+    ? { name: selected.name, company: selected.company, email: selectedEmail || selected.email }
     : null;
   const shareReport: AeoAuditReport | null = selected
-    ? {
+    ? selected.lastAudit ?? {
         ...emptyAuditReport(
           selected.lastReport?.brandName || selected.auditedBrand,
           selected.lastReport?.website || selected.auditedWebsite,
@@ -340,11 +380,10 @@ export function AdhocReportsView() {
             </p>
             <h1 className="mt-2 font-serif text-3xl font-semibold text-[#212121]">{adhocEventName()}</h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-600">
-              Paste comma-separated URLs to generate one report per site. Each run is saved as{" "}
-              <span className="font-medium text-zinc-800">{SITE.adhocOwnerEmail}</span> /{" "}
-              {SITE.adhocOwnerName}, event{" "}
-              <span className="font-medium text-zinc-800">{adhocEventName()}</span>.
-              Timestamps are kept — rerunning the same URL later creates a new row.
+              Paste comma-separated URLs to generate one report per site. Each run is saved under
+              event <span className="font-medium text-zinc-800">{adhocEventName()}</span> using the
+              email below (defaults to {SITE.adhocOwnerEmail}). Regenerating a row updates that
+              report in place and keeps its created timestamp.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -373,6 +412,18 @@ export function AdhocReportsView() {
         {error ? <p className="mt-3 text-sm text-red-700">{error}</p> : null}
 
         <label className="mt-5 block text-sm font-medium text-zinc-700">
+          Email
+          <input
+            type="email"
+            className={`${inputClass} mt-1`}
+            value={ownerEmail}
+            onChange={(e) => setOwnerEmail(e.target.value)}
+            disabled={running}
+            placeholder={SITE.adhocOwnerEmail}
+            autoComplete="email"
+          />
+        </label>
+        <label className="mt-4 block text-sm font-medium text-zinc-700">
           Websites
           <textarea
             className={`${inputClass} mt-1 min-h-[120px] font-mono text-[13px]`}
@@ -393,7 +444,7 @@ export function AdhocReportsView() {
         <div className="mt-3 flex flex-wrap gap-2">
           <button
             type="button"
-            disabled={running || parsedUrls.length === 0}
+            disabled={running || parsedUrls.length === 0 || !emailLooksValid(ownerEmail)}
             onClick={() => void onGenerate()}
             className="rounded-[0.625rem] bg-[#6e3fff] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
           >
@@ -512,13 +563,14 @@ export function AdhocReportsView() {
                 <th className="py-2 pr-3 font-semibold">Created</th>
                 <th className="py-2 pr-3 font-semibold">Updated</th>
                 <th className="py-2 pr-3 font-semibold">Batch</th>
-                <th className="py-2 font-semibold">Owner</th>
+                <th className="py-2 pr-3 font-semibold">Owner</th>
+                <th className="py-2 font-semibold"> </th>
               </tr>
             </thead>
             <tbody>
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-8 text-center text-zinc-500">
+                  <td colSpan={9} className="py-8 text-center text-zinc-500">
                     No adhoc reports yet. Paste URLs above to generate the first batch.
                   </td>
                 </tr>
@@ -539,6 +591,19 @@ export function AdhocReportsView() {
                       <td className="py-2.5 pr-3 font-mono text-xs text-zinc-500">{formatWhen(lead.updatedAt)}</td>
                       <td className="py-2.5 pr-3 font-mono text-[11px] text-zinc-500">{lead.batchId || "—"}</td>
                       <td className="py-2.5 text-zinc-500">{lead.email || SITE.adhocOwnerEmail}</td>
+                      <td className="py-2.5">
+                        <button
+                          type="button"
+                          disabled={Boolean(rerunningId) || running}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            void onRegenerate(lead);
+                          }}
+                          className="rounded-lg border border-zinc-200 px-2.5 py-1 text-xs font-semibold text-zinc-700 disabled:opacity-50"
+                        >
+                          {rerunningId === lead.id ? "Regenerating…" : "Regenerate"}
+                        </button>
+                      </td>
                     </tr>
                   );
                 })
@@ -550,25 +615,53 @@ export function AdhocReportsView() {
 
       {selected ? (
         <section className="space-y-4 rounded-[1.75rem] border border-[#ece4ff] bg-white/90 p-6 shadow-[0_18px_45px_-28px_rgba(67,0,173,0.35)]">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#6e3fff]">Selected report</p>
-            <h2 className="mt-2 font-serif text-2xl font-semibold text-[#212121]">
-              {selected.auditedBrand || hostLabel(selected.auditedWebsite)}
-            </h2>
-            <p className="mt-1 text-sm text-zinc-600">{selected.auditedWebsite}</p>
-            <p className="mt-2 font-mono text-xs text-zinc-500">
-              Generated {formatWhen(stampOf(selected))}
-              {selected.createdAt ? ` · created ${formatWhen(selected.createdAt)}` : ""}
-              {selected.batchId ? ` · batch ${selected.batchId}` : ""}
-            </p>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#6e3fff]">Selected report</p>
+              <h2 className="mt-2 font-serif text-2xl font-semibold text-[#212121]">
+                {selected.auditedBrand || hostLabel(selected.auditedWebsite)}
+              </h2>
+              <p className="mt-1 text-sm text-zinc-600">{selected.auditedWebsite}</p>
+              <p className="mt-2 font-mono text-xs text-zinc-500">
+                Generated {formatWhen(stampOf(selected))}
+                {selected.createdAt ? ` · created ${formatWhen(selected.createdAt)}` : ""}
+                {selected.batchId ? ` · batch ${selected.batchId}` : ""}
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={Boolean(rerunningId) || running}
+              onClick={() => void onRegenerate(selected)}
+              className="rounded-[0.625rem] bg-[#6e3fff] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+            >
+              {rerunningId === selected.id ? "Regenerating…" : "Regenerate"}
+            </button>
           </div>
+          <label className="block max-w-md text-sm font-medium text-zinc-700">
+            Email
+            <input
+              type="email"
+              className={`${inputClass} mt-1`}
+              value={selectedEmail}
+              onChange={(e) => setSelectedEmail(e.target.value)}
+              disabled={Boolean(rerunningId) || running}
+              placeholder={SITE.adhocOwnerEmail}
+              autoComplete="email"
+            />
+          </label>
           {running && runItems.some((row) => row.status === "running" && row.leadId === selected.id) ? (
             <GenerationWaitPanel active compact />
           ) : null}
           {selected.lastReport ? (
             <MentionRateReportFromSnapshot
               snapshot={selected.lastReport}
-              lead={shareLead ?? undefined}
+              rerunning={rerunningId === selected.id}
+              onRerun={() => void onRegenerate(selected)}
+              lead={{
+                name: selected.name,
+                company: selected.company,
+                email: selectedEmail || selected.email,
+              }}
               report={shareReport ?? undefined}
             />
           ) : (
@@ -583,6 +676,14 @@ export function AdhocReportsView() {
               report={shareReport ?? undefined}
             />
           ) : null}
+          {selected.lastAudit ? (
+            <AuditBriefView report={selected.lastAudit} />
+          ) : (
+            <p className="rounded-2xl border border-dashed border-zinc-300 bg-zinc-50 p-5 text-sm text-zinc-600">
+              Personas and sample prompts were not stored on this run. Click Regenerated to restore
+              them.
+            </p>
+          )}
         </section>
       ) : null}
     </div>

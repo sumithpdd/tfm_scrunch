@@ -2,7 +2,19 @@ import "server-only";
 import { appendFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { FieldValue, type DocumentData, type Timestamp } from "firebase-admin/firestore";
-import type { AeoLead, MentionRateSnapshot, StoredBoothLead, VisibilityBrief } from "@/lib/audit-types";
+import {
+  emptyAuditReport,
+  type AeoAuditCompetitor,
+  type AeoAuditHypothesis,
+  type AeoAuditPersona,
+  type AeoAuditPrompt,
+  type AeoAuditReport,
+  type AeoAuditTopic,
+  type AeoLead,
+  type MentionRateSnapshot,
+  type StoredBoothLead,
+  type VisibilityBrief,
+} from "@/lib/audit-types";
 import { ADHOC_EVENT_CODE, adhocEventName } from "@/lib/adhoc";
 import { parseGeminiUsage } from "@/lib/gemini-usage";
 import type { ScrunchBrandSetupDoc } from "@/lib/scrunch-setup-types";
@@ -12,6 +24,7 @@ import {
   DEFAULT_BOOTH_EVENT,
   parseBoothEventCode,
 } from "@/lib/booth-events";
+import { emailLooksValid, normalizeEmail } from "@/lib/email";
 import { SITE } from "@/lib/site-config";
 import { LEADS_COLLECTION, LEGACY_LEADS_COLLECTION } from "@/lib/tmf-store";
 import { getAdminDb, isServerFirestoreAvailable } from "@/server/db/firestore-admin";
@@ -75,6 +88,7 @@ async function upsertFirestoreLead(
   website: string,
   lastReport?: MentionRateSnapshot | null,
   eventCode: BoothEventCode = DEFAULT_BOOTH_EVENT,
+  lastAudit?: AeoAuditReport | null,
 ) {
   if (!isServerFirestoreAvailable()) {
     console.warn("[lead-log] Firestore not configured — skipping tmf_scrunch_leads write");
@@ -113,6 +127,8 @@ async function upsertFirestoreLead(
             ).toISOString(),
           }),
       ...(lastReport ? { lastReport } : {}),
+      ...(lastAudit ? { lastAudit: toFirestoreJson(lastAudit) } : {}),
+      ...(lastAudit?.visibility ? { lastVisibility: toFirestoreJson(lastAudit.visibility) } : {}),
     },
     { merge: true },
   );
@@ -204,6 +220,106 @@ function asVisibility(value: unknown): VisibilityBrief | null {
   return data;
 }
 
+function asNamedRows<T extends { name: string }>(
+  value: unknown,
+  mapRow: (row: Record<string, unknown>) => T | null,
+): T[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((item) => {
+      if (!item || typeof item !== "object") return null;
+      return mapRow(item as Record<string, unknown>);
+    })
+    .filter((row): row is T => Boolean(row));
+}
+
+function asAuditReport(value: unknown, brandName: string, website: string): AeoAuditReport | null {
+  if (!value || typeof value !== "object") return null;
+  const data = value as Record<string, unknown>;
+  const personas = asNamedRows<AeoAuditPersona>(data.personas, (row) => {
+    const name = String(row.name ?? "").trim();
+    if (!name) return null;
+    return { name, description: String(row.description ?? "") };
+  });
+  const topics = asNamedRows<AeoAuditTopic>(data.topics, (row) => {
+    const name = String(row.name ?? "").trim();
+    if (!name) return null;
+    return { name, description: String(row.description ?? "") };
+  });
+  const competitors = asNamedRows<AeoAuditCompetitor>(data.competitors, (row) => {
+    const name = String(row.name ?? "").trim();
+    if (!name) return null;
+    return { name, website: String(row.website ?? ""), whyInScope: String(row.whyInScope ?? "") };
+  });
+  const prompts = Array.isArray(data.prompts)
+    ? data.prompts
+        .map((item) => {
+          if (!item || typeof item !== "object") return null;
+          const row = item as Record<string, unknown>;
+          const prompt = String(row.prompt ?? "").trim();
+          if (!prompt) return null;
+          return {
+            prompt,
+            persona: String(row.persona ?? ""),
+            topic: String(row.topic ?? ""),
+            stage: (String(row.stage ?? "Other") || "Other") as AeoAuditPrompt["stage"],
+            branded: Boolean(row.branded),
+          };
+        })
+        .filter((row): row is AeoAuditPrompt => Boolean(row))
+    : [];
+  if (!personas.length && !prompts.length && !topics.length) return null;
+
+  const hypotheses: AeoAuditHypothesis[] = Array.isArray(data.hypotheses)
+    ? data.hypotheses
+        .map((item) => {
+          if (!item || typeof item !== "object") return null;
+          const row = item as Record<string, unknown>;
+          return {
+            expect: String(row.expect ?? ""),
+            because: String(row.because ?? ""),
+            confirmedBy: String(row.confirmedBy ?? ""),
+            refutedBy: String(row.refutedBy ?? ""),
+          };
+        })
+        .filter((row): row is AeoAuditHypothesis => Boolean(row?.expect))
+    : [];
+
+  const empty = emptyAuditReport(String(data.brandName ?? brandName), String(data.website ?? website));
+  const snapshot = asSnapshot(data);
+  const counts = data.counts && typeof data.counts === "object" ? (data.counts as Record<string, unknown>) : {};
+  const readiness = String(data.readiness ?? "");
+  return {
+    ...empty,
+    brandName: String(data.brandName ?? brandName),
+    website: String(data.website ?? website),
+    primaryCountry: String(data.primaryCountry ?? ""),
+    primaryCountryLabel: String(data.primaryCountryLabel ?? ""),
+    description: String(data.description ?? ""),
+    readiness: readiness === "Strong" || readiness === "At risk" ? readiness : "Developing",
+    readinessSummary: String(data.readinessSummary ?? ""),
+    competitors,
+    personas,
+    topics,
+    prompts,
+    hypotheses,
+    citationPrompts: snapshot?.citationPrompts ?? empty.citationPrompts,
+    mentionRates: snapshot?.mentionRates ?? empty.mentionRates,
+    visibility: asVisibility(data.visibility),
+    counts: {
+      topics: asCount(counts.topics) || topics.length,
+      personas: asCount(counts.personas) || personas.length,
+      competitors: asCount(counts.competitors) || competitors.length,
+      prompts: asCount(counts.prompts) || prompts.length,
+      nonBrandedPct: asCount(counts.nonBrandedPct),
+      platforms: asCount(counts.platforms) || 9,
+    },
+    source: data.source === "gemini" || data.source === "azure-openai" ? data.source : empty.source,
+    ...(typeof data.fetchWarning === "string" && data.fetchWarning ? { fetchWarning: data.fetchWarning } : {}),
+    ...(snapshot?.usage ? { usage: snapshot.usage } : {}),
+  };
+}
+
 function mapLeadDoc(id: string, data: DocumentData): StoredBoothLead {
   const lastReport = asSnapshot(data.lastReport);
   return {
@@ -227,6 +343,7 @@ function mapLeadDoc(id: string, data: DocumentData): StoredBoothLead {
     auditCount: asCount(data.auditCount),
     lastReport,
     lastVisibility: asVisibility(data.lastVisibility),
+    lastAudit: asAuditReport(data.lastAudit, String(data.auditedBrand ?? ""), String(data.auditedWebsite ?? "")),
     hasScrunchPdf: Boolean(data.hasScrunchPdf),
     scrunchPdfFilename: String(data.scrunchPdfFilename ?? ""),
     scrunchPdfUploadedAt: toIso(data.scrunchPdfUploadedAt) || String(data.scrunchPdfUploadedAt ?? ""),
@@ -256,6 +373,7 @@ export function presentLeadForRole(
       ...lead,
       lastReport: null,
       lastVisibility: null,
+      lastAudit: null,
       hasScrunchPdf: false,
       scrunchPdfFilename: "",
       scrunchPdfUploadedAt: "",
@@ -312,10 +430,6 @@ export async function findLeadByWebsite(website: string): Promise<StoredBoothLea
     if (found) return found;
   }
   return null;
-}
-
-function emailLooksValid(value: string): boolean {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 
 /** Booth AEs can correct the visitor email without changing the website-keyed doc. */
@@ -619,6 +733,8 @@ export async function saveLeadAuditResult(input: {
   brandName: string;
   lastReport: MentionRateSnapshot;
   lastVisibility?: VisibilityBrief | null;
+  lastAudit?: AeoAuditReport | null;
+  email?: string;
 }): Promise<StoredBoothLead> {
   if (!isServerFirestoreAvailable()) {
     throw new Error("Firestore is not configured");
@@ -629,6 +745,10 @@ export async function saveLeadAuditResult(input: {
   const primary = await db.collection(LEADS_COLLECTION).doc(input.id).get();
   const collection = primary.exists ? LEADS_COLLECTION : LEGACY_LEADS_COLLECTION;
   const generatedAt = input.lastReport.generatedAt || new Date().toISOString();
+  const email = input.email?.trim() ? normalizeEmail(input.email) : "";
+  if (email && !emailLooksValid(email)) {
+    throw new Error("Enter a valid email.");
+  }
   await db.collection(collection).doc(input.id).set(
     {
       auditedBrand: input.brandName.trim() || existing.auditedBrand,
@@ -637,6 +757,10 @@ export async function saveLeadAuditResult(input: {
       updatedAt: FieldValue.serverTimestamp(),
       auditCount: FieldValue.increment(1),
       ...(input.lastVisibility ? { lastVisibility: toFirestoreJson(input.lastVisibility) } : {}),
+      ...(input.lastAudit ? { lastAudit: toFirestoreJson(input.lastAudit) } : {}),
+      ...(email
+        ? { email, aeEmail: email }
+        : {}),
     },
     { merge: true },
   );
@@ -651,6 +775,8 @@ export async function logAdhocLead(input: {
   batchId: string;
   lastReport: MentionRateSnapshot;
   lastVisibility?: VisibilityBrief | null;
+  lastAudit?: AeoAuditReport | null;
+  email?: string;
 }): Promise<StoredBoothLead> {
   if (!isServerFirestoreAvailable()) {
     throw new Error("Firestore is not configured");
@@ -659,8 +785,12 @@ export async function logAdhocLead(input: {
   const website = input.website.trim();
   const brandName = input.brandName.trim() || brandGuessFallback(website);
   const batchId = input.batchId.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40);
+  const email = normalizeEmail(input.email || SITE.adhocOwnerEmail);
   if (!website || !batchId) {
     throw new Error("Website and batch id are required.");
+  }
+  if (!emailLooksValid(email)) {
+    throw new Error("Enter a valid email.");
   }
 
   const id = adhocLeadDocId(website, batchId);
@@ -669,7 +799,7 @@ export async function logAdhocLead(input: {
   const lead: AeoLead = {
     name: SITE.adhocOwnerName,
     company: brandName,
-    email: SITE.adhocOwnerEmail,
+    email,
   };
 
   await getAdminDb()
@@ -696,6 +826,7 @@ export async function logAdhocLead(input: {
       auditCount: 1,
       lastReport: input.lastReport,
       ...(input.lastVisibility ? { lastVisibility: toFirestoreJson(input.lastVisibility) } : {}),
+      ...(input.lastAudit ? { lastAudit: toFirestoreJson(input.lastAudit) } : {}),
       consentAt: now,
       retainUntil: new Date(Date.now() + SITE.dataRetentionDays * 24 * 60 * 60 * 1000).toISOString(),
     });
@@ -724,9 +855,10 @@ export async function logLead(
   website: string,
   lastReport?: MentionRateSnapshot | null,
   eventCode: BoothEventCode = DEFAULT_BOOTH_EVENT,
+  lastAudit?: AeoAuditReport | null,
 ) {
   try {
-    await upsertFirestoreLead(lead, brandName, website, lastReport, eventCode);
+    await upsertFirestoreLead(lead, brandName, website, lastReport, eventCode, lastAudit);
   } catch (err) {
     console.error("[lead-log] could not write tmf_scrunch_leads", err);
   }
