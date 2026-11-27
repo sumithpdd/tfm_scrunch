@@ -1,3 +1,10 @@
+/**
+ * Server-only audit generation. Fetches the public homepage (SSRF-safe), then
+ * asks Azure or Gemini for a structured brief. This is research + hypothesis,
+ * not a live Scrunch mention-rate check.
+ *
+ * Used by public `POST /api/audit/generate` and staff `/api/admin/adhoc` + rerun.
+ */
 import "server-only";
 import { generateObject, generateText } from "ai";
 import { getModelFor, formatGeminiError, describeGenerationError } from "@/lib/gemini-config";

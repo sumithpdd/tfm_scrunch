@@ -1,6 +1,6 @@
 /**
- * Firestore collection ids for the TMF booth kiosk.
- * All persisted leads, reports, and PDFs use the `tmf_` prefix.
+ * Firestore collection ids. The `tmf_` prefix is historical (the original booth
+ * name). Public audits, adhoc batches, and stand-desk data all share these.
  */
 export const TMF_EVENT_CODE = "TMF";
 

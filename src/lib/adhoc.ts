@@ -1,3 +1,8 @@
+/**
+ * Staff-only batch reports (`/adhoc`). Not a booth event — `visitor: false`.
+ * Event label is `MonthYear_Adhoc report` (e.g. Nov2026_Adhoc report).
+ * Default owner email is `SITE.adhocOwnerEmail`.
+ */
 export const ADHOC_EVENT_CODE = "ADHOC" as const;
 export const MAX_ADHOC_URLS = 20;
 

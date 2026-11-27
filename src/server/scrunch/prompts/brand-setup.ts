@@ -1,3 +1,8 @@
+/**
+ * PLAN-only brand sheet for stand-desk (super admin). Denser than the public
+ * audit (~36–42 seeds). Do not claim MCP create_brand ran — REST connect/sync
+ * is the in-app path; a human still uploads the prompt CSV.
+ */
 import { z } from "zod";
 import { SCRUNCH_PLATFORM_TOKENS } from "@/lib/scrunch-setup-types";
 

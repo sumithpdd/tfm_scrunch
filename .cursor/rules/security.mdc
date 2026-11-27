@@ -17,8 +17,9 @@ alwaysApply: true
   fallback and one-off scripts). Do not commit PII, scratch `.mjs` helpers, `_debug-*`, or
   `*.unused` files, and do not add analytics that ships PII anywhere else without asking.
 - Super admin may store Azure/Gemini keys in Firestore `tmf_scrunch_settings/app` via
-  `/stand-desk/settings` so they can be changed without a redeploy. Still never commit keys,
-  put them in README, or expose them on public routes. AEs cannot read this page.
+  `/stand-desk/settings` so they can be changed without a redeploy. Env vars remain the
+  fallback. Still never commit keys, put them in README, or expose them on public routes.
+  AEs cannot read this page.
 - Do not add a client Firestore SDK or security rules that let the browser read `tmf_scrunch_leads`,
   `tmf_scrunch_reports`, or `tmf_scrunch_settings`. Writes go through Firebase Admin only.
 
@@ -35,7 +36,7 @@ alwaysApply: true
 | `LEADS_SUPER_ADMIN_SECRET` | Stand admin passcode — archive, hide, remove, Scrunch connect/sync |
 | `RESEND_API_KEY` | Email sending is disabled — reserved for a future verified sender |
 | `EMAIL_FROM` | Email sending is disabled — reserved for a future verified sender |
-| `SCRUNCH_API_TOKEN` | Not used in v1 — reserved for a future live Scrunch check |
+| `SCRUNCH_API_TOKEN` | Stand-desk connect/sync (REST `api.scrunchai.com`). Not used by the public audit. |
 
 ## Public API routes
 
@@ -48,12 +49,13 @@ admin app. Public generate must stay bot-resistant:
 - `POST /api/audit/email` and `POST /api/marketing-skills/email` — disabled (503) until a
   verified sender exists.
 - `GET /api/marketing-skills` — public, read-only, serves from code (`marketing-skills-seed.ts`).
-- `/stand-desk`, `/adhoc`, `/api/admin/leads*`, and `/api/admin/adhoc*` — **not public**. Gated by
-  `LEADS_ADMIN_SECRET` (booth AE) or `LEADS_SUPER_ADMIN_SECRET` (stand admin) via an httpOnly
-  cookie. Do not link these from the visitor nav. This is not Firebase Auth — it is a booth
-  passcode so visitor PII is not on an open URL. AEs cannot archive, hide, remove, connect/sync
-  Scrunch, or change AI settings. Super admin can import AE accounts, generate Scrunch brand
-  settings, compare, entity-sync, and switch Azure/Gemini on `/stand-desk/settings`.
+- `/stand-desk`, `/adhoc`, `/api/admin/leads*`, `/api/admin/adhoc*`, and `/api/admin/settings*` —
+  **not public**. Gated by `LEADS_ADMIN_SECRET` (booth AE) or `LEADS_SUPER_ADMIN_SECRET`
+  (stand admin) via an httpOnly cookie. Do not link these from the visitor nav. This is not
+  Firebase Auth — it is a booth passcode so visitor PII is not on an open URL. AEs cannot
+  archive, hide, remove, connect/sync Scrunch, or change AI settings. Super admin can import
+  AE accounts, generate a PLAN brand sheet, compare, entity-sync, and switch Azure/Gemini on
+  `/stand-desk/settings`. This app does not create brands over Scrunch MCP.
 
 Do not add `requireApiAuth`/Firebase auth back into the kiosk routes without also adding a real
 login flow — a half-wired auth gate would just break the kiosk.

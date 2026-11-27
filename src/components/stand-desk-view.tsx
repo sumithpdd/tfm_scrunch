@@ -2,9 +2,15 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import type { AeoAuditReport, AeoLead, ScrunchBrandCheck, StoredBoothLead, StoredVisibilityReport } from "@/lib/audit-types";
+import {
+  reportFromStoredLead,
+  type AeoAuditReport,
+  type AeoLead,
+  type ScrunchBrandCheck,
+  type StoredBoothLead,
+  type StoredVisibilityReport,
+} from "@/lib/audit-types";
 import type { ScrunchConnectDiff, ScrunchSyncAction } from "@/lib/scrunch-diff-types";
-import { emptyAuditReport } from "@/lib/audit-types";
 import { BOOTH_EVENTS, DEFAULT_BOOTH_EVENT, type BoothEventCode } from "@/lib/booth-events";
 import { emailLooksValid } from "@/lib/email";
 import { SITE } from "@/lib/site-config";
@@ -789,18 +795,7 @@ export function StandDeskView() {
   const shareLead = selected
     ? { name: selected.name, company: selected.company, email: selected.email }
     : null;
-  const shareReport = selected
-    ? selected.lastAudit ?? {
-        ...emptyAuditReport(
-          visibilityReport?.brandName || selected.lastReport?.brandName || selected.auditedBrand,
-          visibilityReport?.website || selected.lastReport?.website || selected.auditedWebsite,
-        ),
-        citationPrompts:
-          visibilityReport?.citationPrompts ?? selected.lastReport?.citationPrompts ?? [],
-        mentionRates: visibilityReport?.mentionRates ?? selected.lastReport?.mentionRates ?? [],
-        visibility: visibilityReport?.visibility ?? selected.lastVisibility ?? null,
-      }
-    : null;
+  const shareReport = selected ? reportFromStoredLead(selected, visibilityReport) : null;
 
   useEffect(() => {
     if (!selected || (!selected.auditedWebsite && !selected.email)) {

@@ -5,45 +5,48 @@ alwaysApply: true
 
 # TFM Scrunch
 
-Public two-page Next.js App Router microsite for a generic Sitecore + Scrunch AEO/GEO audit.
-No visitor login. Audits are generated live by Azure OpenAI (org IT AI sandbox; was Gemini);
-leads and request events are written
-server-side to Firestore.
+Public Next.js App Router microsite for a generic Sitecore + Scrunch AEO/GEO audit.
+No visitor login. Audits are generated live by Azure OpenAI (org IT AI sandbox)
+or Gemini. Leads and request events are written server-side to Firestore.
+
+Junior walkthrough: `docs/architecture.md`.
 
 ## Stack
 
 - **Framework**: Next.js (App Router), React 19, Tailwind 4, `next/font/google` (Google Sans)
-- **AI**: Azure OpenAI via `ai` + `@ai-sdk/azure`, called only from `src/server/audit/` and
-  `src/server/scrunch/` (server-only)
+- **AI**: Azure OpenAI / Gemini via `ai` SDK, called only from `src/server/audit/`
+  and `src/server/scrunch/` (server-only)
 - **Persistence**: Firestore collections `tmf_scrunch_leads`, `tmf_scrunch_reports`,
-  `tmf_scrunch_audit_events`, and `tmf_scrunch_settings` (Firebase Admin, server-only) plus a
-  gitignored `data/leads.jsonl` fallback — see `src/server/audit/lead-log.ts`. `data/` is local
-  only (PII and one-off scripts). No client Firebase SDK.
-  PDFs are stored on the report document (`pdfBase64`). Provider/model live in
-  `tmf_scrunch_settings/app`; API keys stay in env.
+  `tmf_scrunch_audit_events`, and `tmf_scrunch_settings` (Firebase Admin, server-only)
+  plus a gitignored `data/leads.jsonl` fallback — see `src/server/audit/lead-log.ts`.
+  `data/` is local only (PII and one-off scripts). No client Firebase SDK.
+  The full brief is `lastAudit` on the lead (personas + prompts). `lastReport` is
+  only the mention snapshot. PDFs may sit on the report document (`pdfBase64`).
+  Provider/model (and optional keys) live in `tmf_scrunch_settings/app`; env vars
+  are fallbacks.
 
 ## Conventions
 
-- All visitor-facing branding/copy constants (company name, presenter, CTA label, event name,
-  site URL) live in `src/lib/site-config.ts` — import `SITE` from there, never hardcode strings.
-- Server-only AI code stays under `src/server/`, imported only from route handlers or other
-  server-only modules — never from a `"use client"` component.
-- Client components fetch via plain `fetch()` — there is no auth wrapper (`authFetch`) in this
-  project, unlike the parent `SitecoreAiDemoSenario` repo it was forked from.
-- Tables/report blocks reuse the same shared visual language as the parent repo's Scrunch
-  workspace (rounded cards, `#8629ff` accent, `#17141f` dark panels) for a consistent brand feel.
+- All visitor-facing branding/copy constants live in `src/lib/site-config.ts` —
+  import `SITE` from there, never hardcode strings.
+- Server-only AI code stays under `src/server/`, imported only from route handlers
+  or other server-only modules — never from a `"use client"` component.
+- Client components fetch via plain `fetch()` — there is no `authFetch` in this
+  project.
+- Tables/report blocks reuse the parent repo's Scrunch visual language (rounded
+  cards, `#8629ff` accent, `#17141f` dark panels).
 
 ## Docs
 
-- README.md — overview, how to run locally, how the audit works, staff `/stand-desk` and `/adhoc`
-- AGENTS.md — paths and conventions for AI coding agents
+- `docs/architecture.md` — junior-friendly architecture
+- `README.md` — overview, how to run, staff `/stand-desk` and `/adhoc`
+- `AGENTS.md` — paths and conventions for AI coding agents
 
 ## Deploy
 
-Vercel (or similar): set provider keys (`AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_RESOURCE_NAME`,
+Vercel: set provider keys (`AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_RESOURCE_NAME`,
 and/or `GEMINI_API_KEY`) plus `FIREBASE_SERVICE_ACCOUNT_JSON` and
-`NEXT_PUBLIC_FIREBASE_PROJECT_ID` (required to persist leads and settings), `LEADS_ADMIN_SECRET`
-(stand desk), `AZURE_OPENAI_API_VERSION` (optional), `NEXT_PUBLIC_SITE_URL` (optional,
-defaults to sitecore.com). Switch Azure vs Gemini and the model from `/stand-desk/settings`
-(`AI_PROVIDER` / `AZURE_OPENAI_DEPLOYMENT` / `GEMINI_MODEL` are fallbacks). Bot protection is
-Vercel BotID (no extra keys). Email sending is disabled.
+`NEXT_PUBLIC_FIREBASE_PROJECT_ID` (required to persist leads and settings),
+`LEADS_ADMIN_SECRET` / `LEADS_SUPER_ADMIN_SECRET`. Switch Azure vs Gemini from
+`/stand-desk/settings` (`AI_PROVIDER` / deployment / model env vars are fallbacks).
+Bot protection is Vercel BotID. Email sending is disabled.

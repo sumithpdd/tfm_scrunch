@@ -152,7 +152,18 @@ export type ScrunchBrandCheck = {
   message: string;
 };
 
-/** One booth audit in Firestore `tmf_scrunch_leads` — keyed by website (and the stand-desk UI). */
+/**
+ * One row in Firestore `tmf_scrunch_leads`.
+ *
+ * Id rules:
+ * - Booth / public visitor: `{event}_{host}` (TFM is host only) — reruns overwrite.
+ * - Adhoc staff batch: `adhoc_{host}_{batchStamp}` — reruns of the same URL keep history.
+ *
+ * Three nested blobs (easy to mix up):
+ * - `lastAudit` — full brief (personas, topics, prompts, hypotheses). Always persist this.
+ * - `lastVisibility` — the scorecard lookalike (presence / position / citations).
+ * - `lastReport` — mention-rate snapshot used by the compact table/PDF share card.
+ */
 export type StoredBoothLead = {
   id: string;
   name: string;
@@ -258,5 +269,32 @@ export function emptyAuditReport(brandName: string, website: string): AeoAuditRe
       platforms: 9,
     },
     source: "fallback",
+  };
+}
+
+/**
+ * Prefer `lastAudit` (personas + prompts). Older docs only stored the mention
+ * snapshot and visibility scorecard — fill those in so share/PDF still works.
+ */
+export function reportFromStoredLead(
+  lead: StoredBoothLead,
+  overlay?: {
+    brandName?: string;
+    website?: string;
+    citationPrompts?: CitationPrompt[];
+    mentionRates?: MentionRateRow[];
+    visibility?: VisibilityBrief | null;
+  } | null,
+): AeoAuditReport {
+  if (lead.lastAudit) return lead.lastAudit;
+  return {
+    ...emptyAuditReport(
+      overlay?.brandName || lead.lastReport?.brandName || lead.auditedBrand,
+      overlay?.website || lead.lastReport?.website || lead.auditedWebsite,
+    ),
+    citationPrompts: overlay?.citationPrompts ?? lead.lastReport?.citationPrompts ?? [],
+    mentionRates: overlay?.mentionRates ?? lead.lastReport?.mentionRates ?? [],
+    visibility: overlay?.visibility ?? lead.lastVisibility ?? null,
+    ...(lead.lastReport?.usage ? { usage: lead.lastReport.usage } : {}),
   };
 }

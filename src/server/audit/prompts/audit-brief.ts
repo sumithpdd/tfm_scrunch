@@ -1,3 +1,9 @@
+/**
+ * Schema + system prompt for the public / adhoc AEO brief.
+ * Keep 12–18 sample prompts (schema min 12). A 3–5 prompt set is not a brief.
+ * Quality rules (loss prompts, no clustering, persona writing) follow the
+ * scrunch-brand-setup skill — this app does **not** create a live Scrunch brand.
+ */
 import { z } from "zod";
 import { AEO_PLATFORM_TOKENS } from "@/lib/audit-types";
 

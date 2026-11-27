@@ -1,3 +1,7 @@
+/**
+ * Public generate. No login. Guarded by consent, email, honeypot, Vercel BotID,
+ * and in-process rate limits. Calls a paid model — keep those guards.
+ */
 import { NextRequest, NextResponse } from "next/server";
 import { generateAeoAudit } from "@/server/audit/audit.service";
 import { logLead } from "@/server/audit/lead-log";

@@ -1,3 +1,7 @@
+/**
+ * Staff-only regenerate. Adhoc rows update in place (`saveLeadAuditResult`).
+ * Booth / public rows go through `logLead` (same website+event id).
+ */
 import { NextRequest, NextResponse } from "next/server";
 import { snapshotFromReport } from "@/lib/audit-types";
 import { forbiddenForAEs, getStandDeskRole } from "@/server/admin/stand-desk-auth";

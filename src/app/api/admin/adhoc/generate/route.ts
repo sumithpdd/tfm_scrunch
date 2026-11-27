@@ -1,3 +1,8 @@
+/**
+ * Staff-only. Generates one AEO brief from a URL and stores a new adhoc lead
+ * (`adhoc_{host}_{batchId}`) under event MonthYear_Adhoc report.
+ * Unlock cookie required. Sequential from the UI so we stay under maxDuration.
+ */
 import { NextRequest, NextResponse } from "next/server";
 import { ADHOC_EVENT_CODE, adhocEventName, brandGuessFromUrl, compactBatchId } from "@/lib/adhoc";
 import { snapshotFromReport } from "@/lib/audit-types";

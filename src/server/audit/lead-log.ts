@@ -30,13 +30,20 @@ import { LEADS_COLLECTION, LEGACY_LEADS_COLLECTION } from "@/lib/tmf-store";
 import { getAdminDb, isServerFirestoreAvailable } from "@/server/db/firestore-admin";
 
 /**
- * Booth lead capture. Primary store is Firestore collection `tmf_scrunch_leads`.
- * Documents are upserted by **website** so one visitor can run multiple brand
- * audits without overwriting earlier ones. Repeat runs on the same site keep
- * `createdAt` and refresh `updatedAt`.
+ * Lead + report persistence. Primary store is Firestore `tmf_scrunch_leads`.
+ *
+ * Document ids:
+ * - Public / booth (`logLead`) — `boothLeadDocId(website, event)`. Same site +
+ *   event overwrites the row (keeps `createdAt`, bumps `updatedAt` / `auditCount`).
+ * - Adhoc staff batch (`logAdhocLead`) — `adhocLeadDocId(website, batchId)`.
+ *   A later batch of the same URL is a **new** document so history is kept.
+ *   Regenerate (`saveLeadAuditResult`) updates that same id in place.
+ *
+ * Always write `lastAudit` (full brief). `lastReport` and `lastVisibility` are
+ * slices of the same generate call — they are not a substitute for personas/prompts.
  *
  * Local `data/leads.jsonl` is a booth-day fallback if Firebase is misconfigured.
- * Writes never fail the audit.
+ * Public audit writes never fail the visitor response.
  */
 export { LEADS_COLLECTION };
 
@@ -233,6 +240,7 @@ function asNamedRows<T extends { name: string }>(
     .filter((row): row is T => Boolean(row));
 }
 
+/** Rehydrate `lastAudit` from Firestore JSON. Returns null if personas/prompts/topics are all empty. */
 function asAuditReport(value: unknown, brandName: string, website: string): AeoAuditReport | null {
   if (!value || typeof value !== "object") return null;
   const data = value as Record<string, unknown>;

@@ -1,3 +1,4 @@
+/** Staff-only batch reports. Same passcode as /stand-desk. Not in the public nav. */
 import type { Metadata } from "next";
 import { AdhocReportsView } from "@/components/adhoc-reports-view";
 import { adhocEventName } from "@/lib/adhoc";

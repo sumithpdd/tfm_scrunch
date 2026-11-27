@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { adhocEventName, compactBatchId, MAX_ADHOC_URLS, parseAuditUrls } from "@/lib/adhoc";
-import { emptyAuditReport, type AeoAuditReport, type StoredBoothLead } from "@/lib/audit-types";
+import { reportFromStoredLead, type AeoAuditReport, type StoredBoothLead } from "@/lib/audit-types";
 import { emailLooksValid } from "@/lib/email";
 import { SITE } from "@/lib/site-config";
 import type { StandDeskRole } from "@/lib/stand-desk";
@@ -317,18 +317,7 @@ export function AdhocReportsView() {
   const shareLead = selected
     ? { name: selected.name, company: selected.company, email: selectedEmail || selected.email }
     : null;
-  const shareReport: AeoAuditReport | null = selected
-    ? selected.lastAudit ?? {
-        ...emptyAuditReport(
-          selected.lastReport?.brandName || selected.auditedBrand,
-          selected.lastReport?.website || selected.auditedWebsite,
-        ),
-        citationPrompts: selected.lastReport?.citationPrompts ?? [],
-        mentionRates: selected.lastReport?.mentionRates ?? [],
-        visibility: selected.lastVisibility,
-        usage: selected.lastReport?.usage,
-      }
-    : null;
+  const shareReport: AeoAuditReport | null = selected ? reportFromStoredLead(selected) : null;
 
   const okCount = runItems.filter((row) => row.status === "ok").length;
   const failCount = runItems.filter((row) => row.status === "error").length;
