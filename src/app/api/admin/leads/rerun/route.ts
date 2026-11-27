@@ -3,8 +3,9 @@ import { snapshotFromReport } from "@/lib/audit-types";
 import { forbiddenForAEs, getStandDeskRole } from "@/server/admin/stand-desk-auth";
 import { generateAeoAudit } from "@/server/audit/audit.service";
 import { parseBoothEventCode } from "@/lib/booth-events";
-import { getLeadById, logLead } from "@/server/audit/lead-log";
+import { getLeadById, logLead, saveLeadAuditResult } from "@/server/audit/lead-log";
 import { saveVisibilityReport } from "@/server/audit/report-store";
+import { ADHOC_EVENT_CODE } from "@/lib/adhoc";
 
 export const maxDuration = 60;
 
@@ -44,19 +45,29 @@ export async function POST(request: NextRequest) {
     }
 
     const snapshot = snapshotFromReport(report);
-    await logLead(
-      { name: lead.name, company: lead.company, email: lead.email },
-      brandName,
-      website,
-      snapshot,
-      parseBoothEventCode(lead.eventCode),
-    );
-    await saveVisibilityReport({
-      lead: { name: lead.name, company: lead.company, email: lead.email },
-      brandName,
-      website,
-      report,
-    });
+    const eventCode = parseBoothEventCode(lead.eventCode);
+    if (eventCode === ADHOC_EVENT_CODE) {
+      await saveLeadAuditResult({
+        id: lead.id,
+        brandName: report.brandName || brandName,
+        lastReport: snapshot,
+        lastVisibility: report.visibility,
+      });
+    } else {
+      await logLead(
+        { name: lead.name, company: lead.company, email: lead.email },
+        brandName,
+        website,
+        snapshot,
+        eventCode,
+      );
+      await saveVisibilityReport({
+        lead: { name: lead.name, company: lead.company, email: lead.email },
+        brandName,
+        website,
+        report,
+      });
+    }
 
     return NextResponse.json(
       { success: true, report, snapshot, usage: report.usage ?? snapshot.usage ?? null },

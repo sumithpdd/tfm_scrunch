@@ -797,12 +797,16 @@ export function StandDeskView() {
         citationPrompts:
           visibilityReport?.citationPrompts ?? selected.lastReport?.citationPrompts ?? [],
         mentionRates: visibilityReport?.mentionRates ?? selected.lastReport?.mentionRates ?? [],
-        visibility: visibilityReport?.visibility ?? null,
+        visibility: visibilityReport?.visibility ?? selected.lastVisibility ?? null,
       }
     : null;
 
   useEffect(() => {
-    if (!selected?.auditedWebsite && !selected?.email) {
+    if (!selected || (!selected.auditedWebsite && !selected.email)) {
+      setVisibilityReport(null);
+      return;
+    }
+    if (selected.eventCode === "ADHOC") {
       setVisibilityReport(null);
       return;
     }
@@ -823,7 +827,7 @@ export function StandDeskView() {
     return () => {
       cancelled = true;
     };
-  }, [selected?.auditedWebsite, selected?.email, selected?.updatedAt, rerunningId]);
+  }, [selected?.auditedWebsite, selected?.email, selected?.eventCode, selected?.updatedAt, rerunningId]);
 
   useEffect(() => {
     if (!selected) return;
@@ -937,6 +941,12 @@ export function StandDeskView() {
             >
               {reportFullscreen ? "Exit full screen" : "Full screen"}
             </button>
+            <Link
+              href="/adhoc"
+              className="rounded-[0.625rem] border border-zinc-200 px-4 py-2 text-sm font-semibold text-zinc-700"
+            >
+              Adhoc reports
+            </Link>
             <Link
               href="/stand-desk/events"
               className="rounded-[0.625rem] border border-zinc-200 px-4 py-2 text-sm font-semibold text-zinc-700"
@@ -1911,11 +1921,11 @@ function SelectedReportPanels({
               )}
             </div>
           )}
-          {visibilityReport?.visibility ? (
+          {(visibilityReport?.visibility || selected.lastVisibility) ? (
             <VisibilityBriefView
-              brandName={visibilityReport.brandName || selected.auditedBrand}
-              website={visibilityReport.website || selected.auditedWebsite}
-              visibility={visibilityReport.visibility}
+              brandName={visibilityReport?.brandName || selected.auditedBrand}
+              website={visibilityReport?.website || selected.auditedWebsite}
+              visibility={visibilityReport?.visibility ?? selected.lastVisibility!}
               lead={{ name: selected.name, company: selected.company, email: selected.email }}
               report={shareReport ?? undefined}
             />

@@ -34,6 +34,7 @@ skills catalog, or deployment.
 | Marketing skill content | `src/lib/marketing-skills-seed.ts` |
 | Marketing skills UI | `src/components/marketing-skills-view.tsx`, `marketing-skill-modal.tsx` |
 | Stand desk leads list | `src/app/stand-desk/page.tsx`, `src/components/stand-desk-view.tsx` |
+| Adhoc batch reports | `/adhoc`, `src/components/adhoc-reports-view.tsx` |
 | Switch Azure / Gemini | `/stand-desk/settings`, `src/server/ai/runtime-settings.ts` |
 
 ## Verify before shipping

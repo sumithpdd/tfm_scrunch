@@ -334,6 +334,12 @@ export function StandDeskSettingsView() {
               Leads
             </Link>
             <Link
+              href="/adhoc"
+              className="rounded-[0.625rem] border border-zinc-200 px-4 py-2 text-sm font-semibold text-zinc-700"
+            >
+              Adhoc reports
+            </Link>
+            <Link
               href="/stand-desk/events"
               className="rounded-[0.625rem] border border-zinc-200 px-4 py-2 text-sm font-semibold text-zinc-700"
             >

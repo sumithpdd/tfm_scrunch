@@ -2,7 +2,8 @@ import "server-only";
 import { appendFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { FieldValue, type DocumentData, type Timestamp } from "firebase-admin/firestore";
-import type { AeoLead, MentionRateSnapshot, StoredBoothLead } from "@/lib/audit-types";
+import type { AeoLead, MentionRateSnapshot, StoredBoothLead, VisibilityBrief } from "@/lib/audit-types";
+import { ADHOC_EVENT_CODE } from "@/lib/adhoc";
 import { parseGeminiUsage } from "@/lib/gemini-usage";
 import type { ScrunchBrandSetupDoc } from "@/lib/scrunch-setup-types";
 import {
@@ -54,6 +55,13 @@ export function boothLeadDocId(website: string, eventCode: BoothEventCode = DEFA
   const host = websiteDocId(website);
   if (eventCode === "TFM") return host;
   return `${eventCode.toLowerCase()}_${host}`;
+}
+
+/** One Firestore doc per adhoc run so timestamps and history are kept. */
+export function adhocLeadDocId(website: string, batchId: string): string {
+  const host = websiteDocId(website);
+  const stamp = batchId.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40) || "batch";
+  return `adhoc_${host}_${stamp}`;
 }
 
 /** @deprecated Email was the old key. Kept to read leftover docs. */
@@ -189,7 +197,15 @@ function asSnapshot(value: unknown): MentionRateSnapshot | null {
   };
 }
 
+function asVisibility(value: unknown): VisibilityBrief | null {
+  if (!value || typeof value !== "object") return null;
+  const data = value as VisibilityBrief;
+  if (typeof data.score !== "number" || !Number.isFinite(data.score)) return null;
+  return data;
+}
+
 function mapLeadDoc(id: string, data: DocumentData): StoredBoothLead {
+  const lastReport = asSnapshot(data.lastReport);
   return {
     id,
     name: String(data.name ?? ""),
@@ -206,8 +222,11 @@ function mapLeadDoc(id: string, data: DocumentData): StoredBoothLead {
     scrunchBrandName: String(data.scrunchBrandName ?? ""),
     createdAt: toIso(data.createdAt),
     updatedAt: toIso(data.updatedAt),
+    generatedAt: toIso(data.generatedAt) || lastReport?.generatedAt || "",
+    batchId: String(data.batchId ?? ""),
     auditCount: asCount(data.auditCount),
-    lastReport: asSnapshot(data.lastReport),
+    lastReport,
+    lastVisibility: asVisibility(data.lastVisibility),
     hasScrunchPdf: Boolean(data.hasScrunchPdf),
     scrunchPdfFilename: String(data.scrunchPdfFilename ?? ""),
     scrunchPdfUploadedAt: toIso(data.scrunchPdfUploadedAt) || String(data.scrunchPdfUploadedAt ?? ""),
@@ -236,6 +255,7 @@ export function presentLeadForRole(
     return {
       ...lead,
       lastReport: null,
+      lastVisibility: null,
       hasScrunchPdf: false,
       scrunchPdfFilename: "",
       scrunchPdfUploadedAt: "",
@@ -532,6 +552,122 @@ export async function removeLead(id: string): Promise<void> {
   const existing = await ref.get();
   if (!existing.exists) throw new Error("Company not found.");
   await ref.delete();
+}
+
+export async function listAdhocLeads(): Promise<StoredBoothLead[]> {
+  if (!isServerFirestoreAvailable()) {
+    throw new Error("Firestore is not configured");
+  }
+  const snap = await getAdminDb().collection(LEADS_COLLECTION).where("eventCode", "==", ADHOC_EVENT_CODE).get();
+  const leads = snap.docs.map((doc) => mapLeadDoc(doc.id, doc.data()));
+  leads.sort((a, b) =>
+    (b.generatedAt || b.createdAt || b.updatedAt).localeCompare(a.generatedAt || a.createdAt || a.updatedAt),
+  );
+  return leads;
+}
+
+export async function saveLeadAuditResult(input: {
+  id: string;
+  brandName: string;
+  lastReport: MentionRateSnapshot;
+  lastVisibility?: VisibilityBrief | null;
+}): Promise<StoredBoothLead> {
+  if (!isServerFirestoreAvailable()) {
+    throw new Error("Firestore is not configured");
+  }
+  const existing = await getLeadById(input.id);
+  if (!existing) throw new Error("Report not found.");
+  const db = getAdminDb();
+  const primary = await db.collection(LEADS_COLLECTION).doc(input.id).get();
+  const collection = primary.exists ? LEADS_COLLECTION : LEGACY_LEADS_COLLECTION;
+  const generatedAt = input.lastReport.generatedAt || new Date().toISOString();
+  await db.collection(collection).doc(input.id).set(
+    {
+      auditedBrand: input.brandName.trim() || existing.auditedBrand,
+      lastReport: input.lastReport,
+      generatedAt,
+      updatedAt: FieldValue.serverTimestamp(),
+      auditCount: FieldValue.increment(1),
+      ...(input.lastVisibility ? { lastVisibility: toFirestoreJson(input.lastVisibility) } : {}),
+    },
+    { merge: true },
+  );
+  const saved = await getLeadById(input.id);
+  if (!saved) throw new Error("Could not save report.");
+  return saved;
+}
+
+export async function logAdhocLead(input: {
+  website: string;
+  brandName: string;
+  batchId: string;
+  lastReport: MentionRateSnapshot;
+  lastVisibility?: VisibilityBrief | null;
+}): Promise<StoredBoothLead> {
+  if (!isServerFirestoreAvailable()) {
+    throw new Error("Firestore is not configured");
+  }
+
+  const website = input.website.trim();
+  const brandName = input.brandName.trim() || brandGuessFallback(website);
+  const batchId = input.batchId.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40);
+  if (!website || !batchId) {
+    throw new Error("Website and batch id are required.");
+  }
+
+  const id = adhocLeadDocId(website, batchId);
+  const generatedAt = input.lastReport.generatedAt || new Date().toISOString();
+  const now = FieldValue.serverTimestamp();
+  const lead: AeoLead = {
+    name: SITE.adhocOwnerName,
+    company: brandName,
+    email: SITE.adhocOwnerEmail,
+  };
+
+  await getAdminDb()
+    .collection(LEADS_COLLECTION)
+    .doc(id)
+    .set({
+      name: lead.name,
+      company: lead.company,
+      email: lead.email.trim().toLowerCase(),
+      aeName: lead.name,
+      aeEmail: lead.email.trim().toLowerCase(),
+      auditedBrand: brandName,
+      auditedWebsite: website,
+      matchHost: matchHostFromUrl(website),
+      eventCode: ADHOC_EVENT_CODE,
+      eventName: boothEventName(ADHOC_EVENT_CODE),
+      batchId,
+      consentAccepted: true,
+      marketingUse: false,
+      dataRetentionDays: SITE.dataRetentionDays,
+      createdAt: now,
+      updatedAt: now,
+      generatedAt,
+      auditCount: 1,
+      lastReport: input.lastReport,
+      ...(input.lastVisibility ? { lastVisibility: toFirestoreJson(input.lastVisibility) } : {}),
+      consentAt: now,
+      retainUntil: new Date(Date.now() + SITE.dataRetentionDays * 24 * 60 * 60 * 1000).toISOString(),
+    });
+
+  try {
+    await appendLocalLead(lead, brandName, website);
+  } catch (err) {
+    console.error("[lead-log] could not write local leads.jsonl", err);
+  }
+
+  const saved = await getLeadById(id);
+  if (!saved) throw new Error("Could not save adhoc report.");
+  return saved;
+}
+
+function brandGuessFallback(website: string): string {
+  const host = matchHostFromUrl(website);
+  const stem = host.split(".")[0] ?? host;
+  if (!stem) return host || website;
+  return stem.charAt(0).toUpperCase() + stem.slice(1);
 }
 
 export async function logLead(

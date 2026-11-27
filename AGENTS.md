@@ -45,6 +45,7 @@ Sitecore/Scrunch sellers reusing the Claude skill pack.
 | Marketing skills catalog | `src/lib/marketing-skills-seed.ts`, `src/components/marketing-skills-view.tsx` |
 | Marketing skills API | `src/app/api/marketing-skills/route.ts`, `src/app/api/marketing-skills/email/route.ts` |
 | Stand desk (hidden leads UI) | `src/app/stand-desk/page.tsx`, `src/components/stand-desk-view.tsx` |
+| Adhoc batch reports | `src/app/adhoc/page.tsx`, `src/components/adhoc-reports-view.tsx`, `src/app/api/admin/adhoc/` |
 | Scrunch PDF store | `src/server/audit/pdf-store.ts`, `src/app/api/admin/reports/pdf/route.ts` |
 | Stand desk API | `src/app/api/admin/leads/route.ts`, `src/app/api/admin/leads/session/route.ts`, `src/app/api/admin/leads/seed/route.ts` |
 | Scrunch brand setup (super) | `src/server/scrunch/brand-setup.service.ts`, `src/app/api/admin/scrunch/generate/route.ts`, `src/app/api/admin/scrunch/connect/route.ts`, `src/app/api/admin/scrunch/entity-sync/route.ts` |
@@ -62,8 +63,12 @@ Sitecore/Scrunch sellers reusing the Claude skill pack.
 - **Tune the audit's tone/scope**: edit `AUDIT_SYSTEM_PROMPT` in
   `src/server/audit/prompts/audit-brief.ts`.
 - **Export leads captured at the booth**: open the hidden `/stand-desk` page (passcode =
-  `LEADS_ADMIN_SECRET`), or the Firestore collection `tmf_scrunch_leads`. `data/leads.jsonl` is a
-  local fallback.
+ `LEADS_ADMIN_SECRET`), or the Firestore collection `tmf_scrunch_leads`. `data/leads.jsonl` is a
+ local fallback.
+- **Batch-generate reports from a URL list**: open hidden `/adhoc` (same stand-desk passcode).
+ Paste comma-separated websites. Each URL becomes its own timestamped report saved as
+ `spd@sitecore.net` under the **MonthYear_Adhoc report** event (e.g. Nov2026_Adhoc report). Re-running the same site later keeps
+ history (new Firestore id per batch).
 - **Email the visitor a PDF**: disabled in the UI and API until a verified sender exists.
   Download PDF still works.
 - **Switch Azure vs Gemini / model**: `/stand-desk/settings` (super admin). Keys stay in env.

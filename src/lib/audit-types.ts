@@ -169,8 +169,11 @@ export type StoredBoothLead = {
   scrunchBrandName: string;
   createdAt: string;
   updatedAt: string;
+  generatedAt: string;
+  batchId: string;
   auditCount: number;
   lastReport: MentionRateSnapshot | null;
+  lastVisibility: VisibilityBrief | null;
   hasScrunchPdf: boolean;
   scrunchPdfFilename: string;
   scrunchPdfUploadedAt: string;

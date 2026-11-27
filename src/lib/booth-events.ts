@@ -1,7 +1,10 @@
+import { adhocEventName } from "@/lib/adhoc";
+
 export const BOOTH_EVENT_CODES = [
   "MARTECH",
   "NOV24",
   "PUBLIC",
+  "ADHOC",
   "TFM",
   "DMEXCO",
   "USERGROUP",
@@ -39,6 +42,16 @@ export const BOOTH_EVENTS: BoothEvent[] = [
     name: "Not at an event",
     visitor: true,
   },
+  {
+    code: "ADHOC",
+    get label() {
+      return adhocEventName().replace(" report", "");
+    },
+    get name() {
+      return adhocEventName();
+    },
+    visitor: false,
+  },
   { code: "TFM", label: "TFM", name: "Technology for Marketing 2026", visitor: false },
   { code: "DMEXCO", label: "DMEXCO", name: "DMEXCO", visitor: false },
   { code: "USERGROUP", label: "Usergroup", name: "Sitecore User Group", visitor: false },
@@ -60,6 +73,7 @@ export function parseBoothEventCode(value: string | undefined | null): BoothEven
 }
 
 export function boothEventName(code: BoothEventCode): string {
+  if (code === "ADHOC") return adhocEventName();
   return BOOTH_EVENTS.find((event) => event.code === code)?.name ?? code;
 }
 
