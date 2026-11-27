@@ -3,7 +3,7 @@ import { appendFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { FieldValue, type DocumentData, type Timestamp } from "firebase-admin/firestore";
 import type { AeoLead, MentionRateSnapshot, StoredBoothLead, VisibilityBrief } from "@/lib/audit-types";
-import { ADHOC_EVENT_CODE } from "@/lib/adhoc";
+import { ADHOC_EVENT_CODE, adhocEventName } from "@/lib/adhoc";
 import { parseGeminiUsage } from "@/lib/gemini-usage";
 import type { ScrunchBrandSetupDoc } from "@/lib/scrunch-setup-types";
 import {
@@ -564,6 +564,54 @@ export async function listAdhocLeads(): Promise<StoredBoothLead[]> {
     (b.generatedAt || b.createdAt || b.updatedAt).localeCompare(a.generatedAt || a.createdAt || a.updatedAt),
   );
   return leads;
+}
+
+export async function retagLeadAsAdhoc(input: {
+  id: string;
+  brandName?: string;
+  lastVisibility?: VisibilityBrief | null;
+}): Promise<StoredBoothLead> {
+  if (!isServerFirestoreAvailable()) {
+    throw new Error("Firestore is not configured");
+  }
+  const existing = await getLeadById(input.id);
+  if (!existing) throw new Error("Report not found.");
+
+  const db = getAdminDb();
+  const primary = await db.collection(LEADS_COLLECTION).doc(input.id).get();
+  const collection = primary.exists ? LEADS_COLLECTION : LEGACY_LEADS_COLLECTION;
+  const brandName = input.brandName?.trim() || existing.auditedBrand || existing.company;
+  const generatedAt = existing.generatedAt || existing.lastReport?.generatedAt || "";
+  const batchId =
+    existing.batchId ||
+    generatedAt.replace(/[-:.]/g, "") ||
+    existing.updatedAt.replace(/[-:.]/g, "");
+  const lastReport = existing.lastReport
+    ? { ...existing.lastReport, brandName: brandName || existing.lastReport.brandName }
+    : existing.lastReport;
+
+  await db.collection(collection).doc(input.id).set(
+    {
+      name: SITE.adhocOwnerName,
+      company: brandName,
+      email: SITE.adhocOwnerEmail,
+      aeName: SITE.adhocOwnerName,
+      aeEmail: SITE.adhocOwnerEmail,
+      auditedBrand: brandName,
+      eventCode: ADHOC_EVENT_CODE,
+      eventName: adhocEventName(),
+      batchId,
+      updatedAt: FieldValue.serverTimestamp(),
+      ...(generatedAt ? { generatedAt } : {}),
+      ...(lastReport ? { lastReport } : {}),
+      ...(input.lastVisibility ? { lastVisibility: toFirestoreJson(input.lastVisibility) } : {}),
+    },
+    { merge: true },
+  );
+
+  const saved = await getLeadById(input.id);
+  if (!saved) throw new Error("Could not update adhoc report.");
+  return saved;
 }
 
 export async function saveLeadAuditResult(input: {
