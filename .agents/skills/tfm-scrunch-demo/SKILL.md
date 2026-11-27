@@ -18,8 +18,9 @@ skills catalog, or deployment.
   `tmf_scrunch_settings/app` via `/stand-desk/settings`. Never store keys in Firestore.
 - `/api/audit/generate` and `/api/marketing-skills` are intentionally public — do not add auth
   without a real login flow to back it
-- `/stand-desk` is staff-only (passcode). Do not add it to the visitor nav.
+- `/stand-desk` and `/adhoc` are staff-only (same passcode). Do not add them to the visitor nav.
 - Keep the in-process rate limit on `/api/audit/generate`
+- Do not commit `data/` (PII or one-off scripts), `_debug-*`, or `*.unused` files
 
 ## Common edits
 
@@ -33,6 +34,7 @@ skills catalog, or deployment.
 | Marketing skill content | `src/lib/marketing-skills-seed.ts` |
 | Marketing skills UI | `src/components/marketing-skills-view.tsx`, `marketing-skill-modal.tsx` |
 | Stand desk leads list | `src/app/stand-desk/page.tsx`, `src/components/stand-desk-view.tsx` |
+| Adhoc batch reports | `/adhoc`, `src/components/adhoc-reports-view.tsx` |
 
 ## Verify before shipping
 
@@ -43,4 +45,5 @@ npm run build
 
 Then smoke-test locally with `npm run dev`: submit the landing form, confirm `/audit` auto-runs
 and renders a report, and confirm a doc appears in Firestore `tmf_scrunch_leads` (and a new line
-in `data/leads.jsonl`). Unlock `/stand-desk` with `LEADS_ADMIN_SECRET` and confirm the lead lists.
+in gitignored `data/leads.jsonl`). Unlock `/stand-desk` and `/adhoc` with `LEADS_ADMIN_SECRET`
+and confirm the lead lists.

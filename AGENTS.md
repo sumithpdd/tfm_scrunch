@@ -65,10 +65,11 @@ Sitecore/Scrunch sellers reusing the Claude skill pack.
 - **Export leads captured at the booth**: open the hidden `/stand-desk` page (passcode =
  `LEADS_ADMIN_SECRET`), or the Firestore collection `tmf_scrunch_leads`. `data/leads.jsonl` is a
  local fallback.
-- **Batch-generate reports from a URL list**: open hidden `/adhoc` (same stand-desk passcode).
- Paste comma-separated websites. Each URL becomes its own timestamped report saved as
- `spd@sitecore.net` under the **MonthYear_Adhoc report** event (e.g. Nov2026_Adhoc report). Re-running the same site later keeps
- history (new Firestore id per batch).
+- **Batch-generate reports from a URL list**: open hidden `/adhoc` (same stand-desk passcode;
+ live: `https://tfmscrunch.vercel.app/adhoc`). Paste comma-separated websites. Each URL becomes
+ its own timestamped report saved as `spd@sitecore.net` under the **MonthYear_Adhoc report**
+ event (e.g. Nov2026_Adhoc report). Re-running the same site later keeps history (new Firestore
+ id per batch). Do not drop one-off helper scripts in `data/` — that folder is gitignored.
 - **Email the visitor a PDF**: disabled in the UI and API until a verified sender exists.
   Download PDF still works.
 - **Switch Azure vs Gemini / model**: `/stand-desk/settings` (super admin). Keys stay in env.
@@ -81,9 +82,12 @@ Sitecore/Scrunch sellers reusing the Claude skill pack.
 
 - Put API keys (Azure OpenAI, Gemini, Firebase, Scrunch) or Scrunch org/brand ids in markdown, UI
   placeholders, or committed env files.
+- Commit `data/` (PII fallback `leads.jsonl`, one-off `*.mjs` helpers), `_debug-*`, `*.unused`,
+  or broken lockfile copies. Use the app (`/adhoc`, `/stand-desk`) instead of scratch scripts.
 - Call the model provider from client components (server routes / server-only modules only).
 - Add a login/auth layer on the visitor kiosk without also adding a reason — booth visitors should
-  never see a sign-in screen. The `/stand-desk` passcode is staff-only and must stay off the nav.
+  never see a sign-in screen. The `/stand-desk` and `/adhoc` passcodes are staff-only and must
+  stay off the nav.
 - Claim the audit is a live Scrunch/AI-assistant check. It is model-driven research and
   hypothesis generation — say so in the UI and prompt (`AUDIT_SYSTEM_PROMPT` enforces this; keep
   it that way).

@@ -39,11 +39,19 @@ npm run dev
 
 Open http://localhost:3000.
 
-## Stand desk
+## Stand desk and adhoc reports
 
-Staff-only leads list (not in the public nav): **`/stand-desk`**. Unlock with `LEADS_ADMIN_SECRET`,
-then search, filter, and download CSV. Super admin can open **`/stand-desk/settings`** to switch
-Azure vs Gemini and the model name (API keys stay in env).
+Staff-only (not in the public nav). Unlock with `LEADS_ADMIN_SECRET` (booth AE) or
+`LEADS_SUPER_ADMIN_SECRET` (stand admin).
+
+- **`/stand-desk`** — leads list, search, filter, CSV. Super admin can open
+  **`/stand-desk/settings`** to switch Azure vs Gemini and the model.
+- **`/adhoc`** — batch-generate reports from a comma-separated URL list. Saved as
+  `spd@sitecore.net` under **MonthYear_Adhoc report** (e.g. `Nov2026_Adhoc report`).
+  Live URL: `https://tfmscrunch.vercel.app/adhoc`.
+
+Do not commit files under `data/` — that folder is a local fallback (`leads.jsonl`) and a
+scratch area for one-off scripts.
 
 ## Branding
 

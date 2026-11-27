@@ -17,7 +17,8 @@ server-side to Firestore.
   `src/server/scrunch/` (server-only)
 - **Persistence**: Firestore collections `tmf_scrunch_leads`, `tmf_scrunch_reports`,
   `tmf_scrunch_audit_events`, and `tmf_scrunch_settings` (Firebase Admin, server-only) plus a
-  local `data/leads.jsonl` fallback — see `src/server/audit/lead-log.ts`. No client Firebase SDK.
+  gitignored `data/leads.jsonl` fallback — see `src/server/audit/lead-log.ts`. `data/` is local
+  only (PII and one-off scripts). No client Firebase SDK.
   PDFs are stored on the report document (`pdfBase64`). Provider/model live in
   `tmf_scrunch_settings/app`; API keys stay in env.
 
@@ -34,7 +35,7 @@ server-side to Firestore.
 
 ## Docs
 
-- README.md — overview, how to run locally, how the audit works
+- README.md — overview, how to run locally, how the audit works, staff `/stand-desk` and `/adhoc`
 - AGENTS.md — paths and conventions for AI coding agents
 
 ## Deploy

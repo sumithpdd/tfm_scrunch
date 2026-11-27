@@ -44,8 +44,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 
-# booth lead capture (PII)
-/data/leads.jsonl
-/data/*.jsonl
-
-.vercel
+# local fallbacks, PII, and one-off helper scripts — never commit
+/data/
+_debug-*
+*.unused
+*.broken-*
+package-lock.json.broken*
